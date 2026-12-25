@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Merry Christmas 妈妈</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: radial-gradient(circle at 50% 25%, #122240 0%, #070b14 65%, #03050a 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+    #audio-btn {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      right: 16px;
+      z-index: 20;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 226, 155, 0.45);
+      background: rgba(12, 20, 38, 0.65);
+      color: #ffe8a3;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(6px);
+      cursor: pointer;
+    }
+    #audio-btn.muted {
+      opacity: 0.55;
+      color: #b8c4d9;
+      border-color: rgba(184, 196, 217, 0.35);
+    }
+    .overlay {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      z-index: 10;
+      pointer-events: none;
+      text-align: center;
+      padding: 0 18px;
+    }
+    .wish {
+      font-size: clamp(20px, 5.2vw, 30px);
+      font-weight: 700;
+      letter-spacing: 1px;
+      background: linear-gradient(90deg, #fff3c4, #ffd166, #ff9ebb, #fff3c4);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shine 4.5s linear infinite, breathe 3s ease-in-out infinite;
+      filter: drop-shadow(0 0 12px rgba(255, 209, 102, 0.45));
+    }
+    .hint {
+      margin-top: 8px;
+      font-size: 12px;
+      color: rgba(235, 242, 255, 0.68);
+      letter-spacing: 0.5px;
+    }
+    @keyframes shine {
+      to { background-position: 200% center; }
+    }
+    @keyframes breathe {
+      0%, 100% { transform: scale(1); opacity: 0.92; }
+      50% { transform: scale(1.03); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <button id="audio-btn" class="muted" aria-label="音乐开关">♪</button>
+  <canvas id="scene"></canvas>
+  <div class="overlay">
+    <div class="wish">Merry Christmas 妈妈 🎄 圣诞快乐！</div>
+    <div class="hint">👆 左右滑动旋转 · 点击屏幕放烟花 · 点右上角听音乐</div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('scene');
+      const ctx = canvas.getContext('2d');
+      const audioBtn = document.getElementById('audio-btn');
+
+      let width = 0, height = 0, dpr = 1;
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+      window.addEventListener('resize', resize);
+
+      // 3D 粒子圣诞树
+      const TREE_COUNT = 780;
+      const particles = [];
+      const palette = ['#ffd166', '#ff6b8b', '#5cf2b8', '#fff3b0', '#7cc6fe'];
+
+      for (let i = 0; i < TREE_COUNT; i++) {
+        const t = i / TREE_COUNT;
+        const y = t * 420 - 210; // -210(顶) 到 +210(底)
+        const radius = Math.pow(t, 0.88) * 168 + 4;
+        const angle = i * 0.42 + (t * 28);
+        const isOrnament = i % 16 === 0;
+        particles.push({
+          baseX: Math.cos(angle) * radius,
+          y,
+          baseZ: Math.sin(angle) * radius,
+          size: isOrnament ? 4.2 : (1.3 + Math.random() * 1.8),
+          color: isOrnament ? palette[i % palette.length] : (i % 3 === 0 ? '#ffe89e' : '#7ef9c8'),
+          phase: Math.random() * Math.PI * 2,
+          isOrnament
+        });
+      }
+
+      // 景深雪花
+      const snow = Array.from({ length: 110 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        z: 0.3 + Math.random() * 0.9,
+        vx: (Math.random() - 0.5) * 0.0008,
+        vy: 0.0012 + Math.random() * 0.0022
+      }));
+
+      // 点击烟花粒子
+      const sparks = [];
+      function spawnFirework(x, y) {
+        const colors = ['#ffd166', '#ff758f', '#80ffdb', '#ffffff', '#ffbe0b'];
+        for (let i = 0; i < 36; i++) {
+          const a = (Math.PI * 2 * i) / 36 + Math.random() * 0.15;
+          const spd = 1.4 + Math.random() * 4.2;
+          sparks.push({
+            x, y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            life: 1,
+            decay: 0.018 + Math.random() * 0.018,
+            color: colors[i % colors.length]
+          });
+        }
+      }
+
+      // 滑动旋转 + 惯性
+      let rotY = 0;
+      let velY = 0.008;
+      let dragging = false;
+      let lastX = 0;
+      let downX = 0, downY = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        lastX = downX = e.clientX;
+        downY = e.clientY;
+        velY = 0;
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastX;
+        lastX = e.clientX;
+        velY = dx * 0.012;
+        rotY += velY;
+      });
+      window.addEventListener('pointerup', (e) => {
+        if (!dragging) return;
+        dragging = false;
+        const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+        if (dist < 8) {
+          spawnFirework(e.clientX, e.clientY);
+          startMusicIfNeeded(true);
+        }
+      });
+
+      // 纯代码合成《Jingle Bells》八音盒旋律
+      let audioCtx = null;
+      let musicTimer = null;
+      let musicOn = false;
+      const melody = [
+        [659, 0.25], [659, 0.25], [659, 0.5],
+        [659, 0.25], [659, 0.25], [659, 0.5],
+        [659, 0.25], [784, 0.25], [523, 0.35], [587, 0.15], [659, 0.75],
+        [698, 0.25], [698, 0.25], [698, 0.35], [698, 0.15],
+        [698, 0.25], [659, 0.25], [659, 0.25], [659, 0.25],
+        [587, 0.25], [587, 0.25], [659, 0.25], [587, 0.5], [784, 0.5]
+      ];
+      let noteIdx = 0;
+
+      function playTone(freq, dur) {
+        if (!audioCtx || !musicOn) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      }
+
+      function scheduleNextNote() {
+        if (!musicOn) return;
+        const [freq, dur] = melody[noteIdx % melody.length];
+        noteIdx++;
+        playTone(freq, dur * 0.9);
+        musicTimer = setTimeout(scheduleNextNote, dur * 1000);
+      }
+
+      function startMusicIfNeeded(autoOnly = false) {
+        if (autoOnly && audioCtx) return;
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioCtx) audioCtx = new AudioContextClass();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (!musicOn) {
+          musicOn = true;
+          audioBtn.classList.remove('muted');
+          scheduleNextNote();
+        }
+      }
+
+      audioBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!musicOn) {
+          startMusicIfNeeded(false);
+        } else {
+          musicOn = false;
+          audioBtn.classList.add('muted');
+          clearTimeout(musicTimer);
+        }
+      });
+
+      function drawStar(cx, cy, r, glow) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const rad = i % 2 === 0 ? r : r * 0.45;
+          const a = (Math.PI * i) / 5 - Math.PI / 2;
+          if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.shadowColor = '#ffe066';
+        ctx.shadowBlur = glow;
+        ctx.fillStyle = '#fff5b8';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      let tick = 0;
+      function render() {
+        tick += 0.025;
+        ctx.clearRect(0, 0, width, height);
+
+        const cx = width * 0.5;
+        const cy = height * 0.52;
+        const scale = Math.min(width / 420, height / 680, 1.25);
+
+        // 地面光晕
+        const floorGrad = ctx.createRadialGradient(cx, cy + 215 * scale, 10, cx, cy + 215 * scale, 190 * scale);
+        floorGrad.addColorStop(0, 'rgba(255, 214, 120, 0.24)');
+        floorGrad.addColorStop(0.5, 'rgba(92, 242, 184, 0.08)');
+        floorGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = floorGrad;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 215 * scale, 190 * scale, 42 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 雪花
+        for (const s of snow) {
+          s.x = (s.x + s.vx + 1) % 1;
+          s.y += s.vy * s.z;
+          if (s.y > 1) { s.y = 0; s.x = Math.random(); }
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.25 + s.z * 0.5})`;
+          ctx.beginPath();
+          ctx.arc(s.x * width, s.y * height, s.z * 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (!dragging) {
+          rotY += 0.008 + velY * 0.85;
+          velY *= 0.94;
+        }
+
+        const cosR = Math.cos(rotY);
+        const sinR = Math.sin(rotY);
+        const fov = 560;
+
+        // 排序后绘制 3D 粒子
+        const projected = [];
+        for (const p of particles) {
+          const rx = p.baseX * cosR - p.baseZ * sinR;
+          const rz = p.baseX * sinR + p.baseZ * cosR;
+          const depth = fov / (fov + rz + 260);
+          projected.push({
+            x: cx + rx * depth * scale,
+            y: cy + p.y * depth * scale,
+            z: rz,
+            r: p.size * depth * scale,
+            color: p.color,
+            alpha: 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tick * 2 + p.phase)),
+            isOrnament: p.isOrnament
+          });
+        }
+        projected.sort((a, b) => b.z - a.z);
+
+        for (const pt of projected) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0.15, Math.min(1, pt.alpha));
+          ctx.fillStyle = pt.color;
+          if (pt.isOrnament) {
+            ctx.shadowColor = pt.color;
+            ctx.shadowBlur = 12;
+          }
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, Math.max(0.8, pt.r), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 树顶五角星
+        const starGlow = 18 + Math.sin(tick * 3.2) * 8;
+        drawStar(cx, cy - 228 * scale, (18 + Math.sin(tick * 3.2) * 2.2) * scale, starGlow);
+
+        // 烟花
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const sp = sparks[i];
+          sp.x += sp.vx;
+          sp.y += sp.vy;
+          sp.vy += 0.08;
+          sp.life -= sp.decay;
+          if (sp.life <= 0) {
+            sparks.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = sp.life;
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        requestAnimationFrame(render);
+      }
+      render();
+    })();
+  </script>
+</body>
+</html>
